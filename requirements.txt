@@ -1,0 +1,28 @@
+# Core
+numpy>=1.26
+scipy>=1.11
+pandas>=2.0
+scikit-learn>=1.3
+joblib
+librosa>=0.10.1
+soundfile>=0.12.1
+matplotlib>=3.7
+tqdm
+
+# Deep learning (2D CNN + wav2vec 2.0 embeddings). Code targets Keras 3 (TF>=2.16).
+tensorflow>=2.16
+torch>=2.1
+transformers>=4.36
+
+# App (upload + record + live mic)
+streamlit>=1.39
+streamlit-webrtc>=0.47
+av>=10
+
+# Explainability
+shap>=0.44
+
+# REST / WebSocket API (optional)
+fastapi
+uvicorn[standard]
+python-multipart

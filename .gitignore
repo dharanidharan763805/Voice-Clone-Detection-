@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+cache/
+data/
+.ipynb_checkpoints/
+*.wav
+*.mp3
