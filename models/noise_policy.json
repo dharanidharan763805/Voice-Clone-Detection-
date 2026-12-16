@@ -1,0 +1,23 @@
+{
+ "clips": 120,
+ "backends_tested": [
+  "afftdn",
+  "noisereduce",
+  "rnnoise"
+ ],
+ "accuracy": {
+  "clean audio (reference)": 0.983,
+  "noisy: analyse as is": 0.925,
+  "noisy: afftdn first": 0.842,
+  "noisy: average with afftdn": 0.908,
+  "noisy: noisereduce first": 0.842,
+  "noisy: average with noisereduce": 0.9,
+  "noisy: rnnoise first": 0.867,
+  "noisy: average with rnnoise": 0.9
+ },
+ "policy": "original",
+ "backend": null,
+ "by_noise_type": {},
+ "why": "No denoiser clearly helped on your data, so the app keeps analysing the original audio (and warns when a result is noise-sensitive).",
+ "ts": "2026-12-09 18:35"
+}

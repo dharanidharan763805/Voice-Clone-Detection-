@@ -23,6 +23,8 @@ class Detector:
         self.models = {}
         self.cnn = None
         self._embedder = None
+        self.memory = None            # FeedbackMemory (src/learner.py), attached by the app
+        self.learn_strength = 0.7     # 0 = ignore what the user taught, 1 = trust it fully
         meta_path = self.dir / "ensemble.json"
         self.meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
         self.weights = dict(self.meta.get("weights", {}))
@@ -66,15 +68,24 @@ class Detector:
         z = np.log(p / (1 - p)) - np.log(thr / (1 - thr))
         return 1.0 / (1.0 + np.exp(-z))
 
+    def _scaler(self, kind):
+        """The StandardScaler of a base model: puts features on the scale the models were trained on."""
+        order = ("w2v_lr",) if kind == "w" else HAND_MODELS
+        for n in order:
+            if n in self.models:
+                return self.models[n][0]
+        return None
+
     def predict_chunks(self, chunks, names=None, calibrate=True):
-        """chunks: list of 3-second waveforms -> dict(per_model={name: probs}, ensemble=probs)."""
+        """chunks: list of 3-second waveforms -> dict(per_model={name: probs}, ensemble=probs, feats=...)."""
         names = [n for n in (names or self.available) if n in self.available]
         per = {}
-        if any(n in HAND_MODELS for n in names):
-            Xh = np.stack([handcrafted_features(c) for c in chunks])
-            for n in names:
-                if n in HAND_MODELS:
-                    per[n] = self.models[n].predict_proba(Xh)[:, 1]
+        Xh = Xw = None
+        # hand-crafted features are cheap: always compute them, the feedback memory needs them
+        Xh = np.stack([handcrafted_features(c) for c in chunks])
+        for n in names:
+            if n in HAND_MODELS:
+                per[n] = self.models[n].predict_proba(Xh)[:, 1]
         if "w2v_lr" in names:
             Xw = self.embedder.embed_many(chunks)
             per["w2v_lr"] = self.models["w2v_lr"].predict_proba(Xw)[:, 1]
@@ -87,10 +98,10 @@ class Detector:
         if w.sum() <= 0:
             w = np.ones(len(per))
         ens = sum(wi * per[n] for wi, n in zip(w, per)) / w.sum()
-        return {"per_model": per, "ensemble": np.asarray(ens)}
+        return {"per_model": per, "ensemble": np.asarray(ens), "feats": {"h": Xh, "w": Xw}}
 
     def predict_waveform(self, y, sr=C.SR, hop_sec=C.HOP_SEC, names=None, threshold=0.5,
-                         max_chunks=None, calibrate=True):
+                         max_chunks=None, calibrate=True, use_memory=True, memory=None, learn_strength=None):
         if sr != C.SR:
             import librosa
             y = librosa.resample(np.asarray(y, dtype=np.float32), orig_sr=sr, target_sr=C.SR)
@@ -100,11 +111,24 @@ class Detector:
             idx = np.linspace(0, len(chunks) - 1, max_chunks).astype(int)
             chunks, starts = [chunks[i] for i in idx], [starts[i] for i in idx]
         res = self.predict_chunks(chunks, names, calibrate=calibrate)
-        p = float(np.mean(res["ensemble"]))
+        raw = res["ensemble"]
+        # `memory` = the CURRENT USER's private memory (the Detector itself is shared by every user)
+        mem = memory if memory is not None else self.memory
+        strength = self.learn_strength if learn_strength is None else learn_strength
+        ens, learned = raw, {"used": False, "influence": 0.0, "p_mem": None,
+                             "clips": mem.n_clips if mem is not None else 0}
+        if use_memory and mem is not None and mem.n_windows:
+            ens, learned = mem.adjust(raw, res["feats"]["h"], res["feats"]["w"],
+                                      scaler_h=self._scaler("h"), scaler_w=self._scaler("w"),
+                                      strength=strength)
+        p = float(np.mean(ens))
         return {
             "prob_fake": p,
+            "raw_prob_fake": float(np.mean(raw)),
+            "learned": learned,
+            "feats": res["feats"],
             "label": "fake" if p >= threshold else "real",
-            "chunk_probs": res["ensemble"],
+            "chunk_probs": ens,
             "chunk_starts": starts,
             "chunks": chunks,
             "per_model": {n: float(np.mean(v)) for n, v in res["per_model"].items()},

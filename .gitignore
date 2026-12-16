@@ -5,3 +5,13 @@ data/
 .ipynb_checkpoints/
 *.wav
 *.mp3
+
+venv/
+cache/
+data/
+feedback/
+history/
+generated_noise/
+generated_shift/
+.env
+.streamlit/secrets.toml

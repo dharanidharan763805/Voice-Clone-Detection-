@@ -1,0 +1,12 @@
+{
+ "version": 1,
+ "ts": "2026-12-07 18:46",
+ "note": "auto-retrain",
+ "verified_used": 0,
+ "gold_eer": 0.06007518796992484,
+ "gold_acc": 0.9386733416770964,
+ "models": [
+  "rf",
+  "knn"
+ ]
+}
